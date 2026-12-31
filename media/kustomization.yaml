@@ -6,8 +6,13 @@ resources:
   - radarr/radarr.yaml
   - radarr/radarr-oauth.yaml
   - sonarr/sonarr.yaml
+  - sonarr/sonarr-oauth.yaml
   - silo/silo.yaml
   - silo/silo-ingress.yaml
+  - silo/silo-secrets.yaml
   - sabnzbd/sabnzbd.yaml
+  - sabnzbd/sabnzbd-oauth.yaml
   - profilarr/profilarr.yaml
+  - profilarr/profilarr-oauth.yaml
   - uchiyomi/uchiyomi.yaml
+  - uchiyomi/uchiyomi-oidc.yaml
