@@ -4,3 +4,4 @@ namespace: auth
 resources:
   - namespace.yaml
   - pocket-id/pocket-id.yaml
+  - pocket-id/pocket-id-secrets.yaml
