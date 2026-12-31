@@ -6,6 +6,7 @@ resources:
   - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
   - ingress.yaml
   - applicationset.yaml
+  - argocd-app.yaml
 patches:
   - patch: |-
       apiVersion: v1
