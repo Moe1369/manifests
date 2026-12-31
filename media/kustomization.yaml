@@ -4,6 +4,7 @@ namespace: media
 resources:
   - namespace.yaml
   - radarr/radarr.yaml
+  - radarr/radarr-oauth.yaml
   - sonarr/sonarr.yaml
   - silo/silo.yaml
   - silo/silo-ingress.yaml
