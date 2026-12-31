@@ -1,0 +1,35 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - namespace.yaml
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+  - ingress.yaml
+patches:
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: argocd-cm}
+      data:
+        url: https://argocd.chrayed.de
+        admin.enabled: "false"
+        oidc.config: |
+          name: Pocket ID
+          issuer: https://chrayed.de
+          clientID: $argocd-oidc:clientID
+          clientSecret: $argocd-oidc:clientSecret
+          requestedScopes: [openid, profile, email, groups]
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: argocd-rbac-cm}
+      data:
+        policy.default: ""
+        policy.csv: |
+          g, administratoren, role:admin
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata: {name: argocd-cmd-params-cm}
+      data:
+        server.insecure: "true"
