@@ -4,3 +4,4 @@ namespace: home
 resources:
   - namespace.yaml
   - ha/ha.yaml
+  - whoami/whoami.yaml
