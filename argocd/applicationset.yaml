@@ -13,7 +13,6 @@ spec:
         directories:
           - path: "*"
           - {path: argocd, exclude: true}
-          - {path: infra, exclude: true}
   template:
     metadata:
       name: "{{.path.basename}}"
