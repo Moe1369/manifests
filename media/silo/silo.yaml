@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: silo}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: silo}}
+  template:
+    metadata: {labels: {app: silo}}
+    spec:
+      securityContext:
+        supplementalGroups: [105]
+      containers:
+        - name: silo
+          image: ghcr.io/silo-server/silo-server:latest
+          ports:
+            - {containerPort: 8080, name: web}
+            - {containerPort: 8096, name: jellyfin}
+            - {containerPort: 13378, name: abs}
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "105"}
+            - {name: TZ, value: "Europe/Berlin"}
+            - {name: ENABLE_REDIS, value: "true"}
+          envFrom:
+            - secretRef: {name: silo-secrets}
+          securityContext:
+            capabilities: {add: ["NET_ADMIN"]}
+          resources:
+            limits:
+              gpu.intel.com/i915: "1"
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: media, mountPath: /data/media}
+            - {name: transcode, mountPath: /tmp/silo-transcode}
+            - {name: artifacts, mountPath: /tmp/silo-download-artifacts}
+      volumes:
+        - name: config
+          hostPath: {path: /var/srv/appdata/silo/config, type: Directory}
+        - name: media
+          hostPath: {path: /var/mnt/media/data/media, type: Directory}
+        - name: transcode
+          hostPath: {path: /var/srv/appdata/silo/transcode, type: Directory}
+        - name: artifacts
+          hostPath: {path: /var/srv/appdata/silo/download-artifacts, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: silo}
+spec:
+  selector: {app: silo}
+  ports:
+    - {name: web, port: 8080, targetPort: 8080}
+    - {name: jellyfin, port: 8096, targetPort: 8096}
+    - {name: abs, port: 13378, targetPort: 13378}

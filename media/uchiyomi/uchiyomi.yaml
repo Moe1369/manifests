@@ -1,0 +1,164 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: uchiyomi}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: uchiyomi}}
+  template:
+    metadata: {labels: {app: uchiyomi}}
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: uchiyomi
+          image: ghcr.io/angelosha/uchiyomi:latest
+          ports: [{containerPort: 3000}]
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Europe/Berlin"}
+            - {name: PUBLIC_ORIGIN, value: "https://manga.chrayed.de"}
+            - {name: TRUST_PROXY, value: "10.42.0.0/16"}
+            - {name: CUSTOM_SITES_FILE, value: "/config/sites.json"}
+            - {name: FLARESOLVERR_URL, value: "http://uchiyomi-flaresolverr:8191"}
+            - {name: SUWAYOMI_URL, value: "http://uchiyomi-suwayomi:4567"}
+            - {name: AUTH_MODE, value: "oidc-only"}
+            - {name: OIDC_ISSUER, value: "https://chrayed.de"}
+            - {name: OIDC_NAME, value: "Pocket ID"}
+            - {name: OIDC_SCOPES, value: "openid profile email groups"}
+            - {name: OIDC_ADMIN_GROUP, value: "administratoren"}
+            - {name: OIDC_ALLOW_SIGNUP, value: "true"}
+          envFrom:
+            - secretRef: {name: uchiyomi-oidc}
+          startupProbe:
+            httpGet: {path: /livez, port: 3000}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /healthz, port: 3000}
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - {name: appdata, mountPath: /data, subPath: data}
+            - {name: appdata, mountPath: /config, subPath: config}
+            - {name: appdata, mountPath: /cache, subPath: cache}
+            - {name: appdata, mountPath: /backups, subPath: backups}
+            - {name: library, mountPath: /library}
+            - {name: downloads, mountPath: /library-dl}
+      volumes:
+        - name: appdata
+          hostPath: {path: /var/srv/appdata/uchiyomi, type: DirectoryOrCreate}
+        # Keep these two side by side, never one inside the other
+        - name: library
+          hostPath: {path: /var/mnt/media/data/manga, type: Directory}
+        - name: downloads
+          hostPath: {path: /var/mnt/media/data/manga-downloads, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: uchiyomi}
+spec:
+  selector: {app: uchiyomi}
+  ports: [{port: 3000, targetPort: 3000}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: uchiyomi-flaresolverr}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: uchiyomi-flaresolverr}}
+  template:
+    metadata: {labels: {app: uchiyomi-flaresolverr}}
+    spec:
+      containers:
+        - name: flaresolverr
+          image: ghcr.io/flaresolverr/flaresolverr:latest
+          ports: [{containerPort: 8191}]
+          env:
+            - {name: LOG_LEVEL, value: "warning"}
+            - {name: TZ, value: "Europe/Berlin"}
+          resources:
+            limits: {memory: 2Gi}
+          readinessProbe:
+            httpGet: {path: /, port: 8191}
+            initialDelaySeconds: 10
+            periodSeconds: 60
+            timeoutSeconds: 10
+          volumeMounts:
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: uchiyomi-flaresolverr}
+spec:
+  selector: {app: uchiyomi-flaresolverr}
+  ports: [{port: 8191, targetPort: 8191}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: uchiyomi-suwayomi}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: uchiyomi-suwayomi}}
+  template:
+    metadata: {labels: {app: uchiyomi-suwayomi}}
+    spec:
+      initContainers:
+        - name: fix-permissions
+          image: busybox:latest
+          command: ["sh", "-c", "chown -R 1000:1000 /data"]
+          securityContext: {runAsUser: 0}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      containers:
+        - name: suwayomi
+          image: ghcr.io/angelosha/uchiyomi:engine-v2.4.2366
+          ports: [{containerPort: 4567}]
+          env:
+            - {name: TZ, value: "Europe/Berlin"}
+            - {name: JAVA_TOOL_OPTIONS, value: "-Xmx768m -XX:+UseSerialGC"}
+            - {name: MALLOC_ARENA_MAX, value: "2"}
+            - {name: AUTO_DOWNLOAD_CHAPTERS, value: "false"}
+            - {name: DOWNLOAD_AS_CBZ, value: "true"}
+            - {name: FLARESOLVERR_ENABLED, value: "true"}
+            - {name: FLARESOLVERR_URL, value: "http://uchiyomi-flaresolverr:8191"}
+          resources:
+            limits: {memory: 2Gi}
+          readinessProbe:
+            tcpSocket: {port: 4567}
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          volumeMounts:
+            - {name: data, mountPath: /home/suwayomi/.local/share/Tachidesk}
+      volumes:
+        - name: data
+          hostPath: {path: /var/srv/appdata/uchiyomi-suwayomi, type: DirectoryOrCreate}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: uchiyomi-suwayomi}
+spec:
+  selector: {app: uchiyomi-suwayomi}
+  ports: [{port: 4567, targetPort: 4567}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: uchiyomi
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: cloudflare
+spec:
+  rules:
+    - host: manga.chrayed.de
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: uchiyomi, port: {number: 3000}}

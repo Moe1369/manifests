@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: infra}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cloudflare-ddns, namespace: infra}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: cloudflare-ddns}}
+  template:
+    metadata: {labels: {app: cloudflare-ddns}}
+    spec:
+      securityContext: {runAsUser: 1000, runAsGroup: 1000, runAsNonRoot: true}
+      containers:
+        - name: cloudflare-ddns
+          image: favonia/cloudflare-ddns:1
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          env:
+            - {name: DOMAINS, value: "*.chrayed.de,chrayed.de"}
+            - {name: PROXIED, value: "false"}
+            - {name: IP6_PROVIDER, value: "none"}
+            - name: CLOUDFLARE_API_TOKEN
+              valueFrom:
+                secretKeyRef: {name: cloudflare-ddns, key: token}

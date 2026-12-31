@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profilarr}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: profilarr}}
+  template:
+    metadata: {labels: {app: profilarr}}
+    spec:
+      containers:
+        - name: profilarr
+          image: ghcr.io/dictionarry-hub/profilarr:latest
+          ports: [{containerPort: 6868}]
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Europe/Berlin"}
+            - {name: ORIGIN, value: "https://profilarr.chrayed.de"}
+            - {name: AUTH, value: "off"}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+      volumes:
+        - name: config
+          hostPath: {path: /var/srv/appdata/profilarr, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: profilarr}
+spec:
+  selector: {app: profilarr}
+  ports: [{port: 6868, targetPort: 6868}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profilarr-auth}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: profilarr-auth}}
+  template:
+    metadata: {labels: {app: profilarr-auth}}
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:latest
+          args:
+            - --provider=oidc
+            - --oidc-issuer-url=https://chrayed.de
+            - --redirect-url=https://profilarr.chrayed.de/oauth2/callback
+            - --upstream=http://profilarr:6868
+            - --http-address=0.0.0.0:4180
+            - --email-domain=*
+            - --insecure-oidc-allow-unverified-email=true
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - secretRef: {name: profilarr-oauth}
+          ports: [{containerPort: 4180}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: profilarr-auth}
+spec:
+  selector: {app: profilarr-auth}
+  ports: [{port: 4180, targetPort: 4180}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: profilarr
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: cloudflare
+spec:
+  rules:
+    - host: profilarr.chrayed.de
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: profilarr-auth, port: {number: 4180}}

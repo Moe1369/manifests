@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sonarr}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: sonarr}}
+  template:
+    metadata: {labels: {app: sonarr}}
+    spec:
+      containers:
+        - name: sonarr
+          image: lscr.io/linuxserver/sonarr:latest
+          ports: [{containerPort: 8989}]
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Europe/Berlin"}
+            - {name: UMASK, value: "002"}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: media, mountPath: /data}
+      volumes:
+        - name: config
+          hostPath: {path: /var/srv/appdata/sonarr, type: DirectoryOrCreate}
+        - name: media
+          hostPath: {path: /var/mnt/media/data, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sonarr}
+spec:
+  selector: {app: sonarr}
+  ports: [{port: 8989, targetPort: 8989}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sonarr-auth}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sonarr-auth}}
+  template:
+    metadata: {labels: {app: sonarr-auth}}
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:latest
+          args:
+            - --provider=oidc
+            - --oidc-issuer-url=https://chrayed.de
+            - --redirect-url=https://sonarr.chrayed.de/oauth2/callback
+            - --upstream=http://sonarr:8989
+            - --http-address=0.0.0.0:4180
+            - --email-domain=*
+            - --insecure-oidc-allow-unverified-email=true
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - secretRef: {name: sonarr-oauth}
+          ports: [{containerPort: 4180}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sonarr-auth}
+spec:
+  selector: {app: sonarr-auth}
+  ports: [{port: 4180, targetPort: 4180}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sonarr
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: cloudflare
+spec:
+  rules:
+    - host: sonarr.chrayed.de
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: sonarr-auth, port: {number: 4180}}

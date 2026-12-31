@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sabnzbd}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: sabnzbd}}
+  template:
+    metadata: {labels: {app: sabnzbd}}
+    spec:
+      containers:
+        - name: sabnzbd
+          image: lscr.io/linuxserver/sabnzbd:latest
+          ports: [{containerPort: 8080}]
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Europe/Berlin"}
+            - {name: UMASK, value: "002"}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: media, mountPath: /data/usenet}
+            - {name: incomplete, mountPath: /incomplete}
+      volumes:
+        - name: config
+          hostPath: {path: /var/srv/appdata/sabnzbd, type: DirectoryOrCreate}
+        - name: media
+          hostPath: {path: /var/mnt/media/data/usenet, type: Directory}
+        - name: incomplete
+          hostPath: {path: /var/srv/appdata/sabnzbd-incomplete, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sabnzbd}
+spec:
+  selector: {app: sabnzbd}
+  ports: [{port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: sabnzbd-auth}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: sabnzbd-auth}}
+  template:
+    metadata: {labels: {app: sabnzbd-auth}}
+    spec:
+      containers:
+        - name: oauth2-proxy
+          image: quay.io/oauth2-proxy/oauth2-proxy:latest
+          args:
+            - --provider=oidc
+            - --oidc-issuer-url=https://chrayed.de
+            - --redirect-url=https://sabnzbd.chrayed.de/oauth2/callback
+            - --upstream=http://sabnzbd:8080
+            - --http-address=0.0.0.0:4180
+            - --email-domain=*
+            - --insecure-oidc-allow-unverified-email=true
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+          envFrom:
+            - secretRef: {name: sabnzbd-oauth}
+          ports: [{containerPort: 4180}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: sabnzbd-auth}
+spec:
+  selector: {app: sabnzbd-auth}
+  ports: [{port: 4180, targetPort: 4180}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sabnzbd
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: cloudflare
+spec:
+  rules:
+    - host: sabnzbd.chrayed.de
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: sabnzbd-auth, port: {number: 4180}}

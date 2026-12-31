@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: media
+resources:
+  - namespace.yaml
+  - radarr/radarr.yaml
+  - sonarr/sonarr.yaml
+  - silo/silo.yaml
+  - silo/silo-ingress.yaml
+  - sabnzbd/sabnzbd.yaml
+  - profilarr/profilarr.yaml
+  - uchiyomi/uchiyomi.yaml
