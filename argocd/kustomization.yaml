@@ -5,6 +5,7 @@ resources:
   - namespace.yaml
   - https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
   - ingress.yaml
+  - applicationset.yaml
 patches:
   - patch: |-
       apiVersion: v1
