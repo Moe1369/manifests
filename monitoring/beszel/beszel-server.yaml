@@ -14,7 +14,7 @@ spec:
           ports: [{containerPort: 8090}]
           env:
             - {name: APP_URL, value: "https://beszel.chrayed.de"}
-            - {name: DISABLE_PASSWORD_AUTH, value: "false"}
+            - {name: DISABLE_PASSWORD_AUTH, value: "true"}
           envFrom:
             - secretRef: {name: beszel-server-secrets}
           readinessProbe:
