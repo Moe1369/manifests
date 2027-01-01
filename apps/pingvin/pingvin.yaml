@@ -6,6 +6,9 @@ data:
     general:
       appName: Upload
       appUrl: https://upload.chrayed.de
+      showHomePage: "true"
+      showAuthButtons: "true"
+      defaultLanguage: de-DE
     security:
       secureCookies: "true"
       allowRegistration: "false"
