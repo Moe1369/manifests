@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: beszel-agent}
+spec:
+  selector: {matchLabels: {app: beszel-agent}}
+  template:
+    metadata: {labels: {app: beszel-agent}}
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      containers:
+        - name: beszel-agent
+          image: henrygd/beszel-agent:alpine
+          imagePullPolicy: Always
+          securityContext: {privileged: true}
+          env:
+            - {name: HUB_URL, value: "http://beszel:8090"}
+            - {name: DISABLE_SSH, value: "true"}
+          envFrom:
+            - secretRef: {name: beszel-agent-secrets}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/beszel-agent}
+            - {name: dbus, mountPath: /var/run/dbus/system_bus_socket, readOnly: true}
+            - {name: appdata, mountPath: /extra-filesystems/md127__Appdata, readOnly: true}
+            - {name: disk1, mountPath: /extra-filesystems/sdb1__Disk1, readOnly: true}
+            - {name: disk2, mountPath: /extra-filesystems/sdc1__Disk2, readOnly: true}
+      volumes:
+        - name: data
+          hostPath: {path: /var/srv/appdata/beszel/agent, type: DirectoryOrCreate}
+        - name: dbus
+          hostPath: {path: /run/dbus/system_bus_socket, type: Socket}
+        - name: appdata
+          hostPath: {path: /var/srv/appdata, type: Directory}
+        - name: disk1
+          hostPath: {path: /var/mnt/disk1, type: Directory}
+        - name: disk2
+          hostPath: {path: /var/mnt/disk2, type: Directory}
