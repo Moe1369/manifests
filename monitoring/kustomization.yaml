@@ -5,5 +5,5 @@ resources:
   - namespace.yaml
   - beszel/beszel-server.yaml
   - beszel/beszel-server-secrets.yaml
-  # - beszel/beszel-agent.yaml
-  # - beszel/beszel-agent-secrets.yaml
+  - beszel/beszel-agent.yaml
+  - beszel/beszel-agent-secrets.yaml
