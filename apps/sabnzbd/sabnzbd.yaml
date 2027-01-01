@@ -58,6 +58,7 @@ spec:
             - --insecure-oidc-allow-unverified-email=true
             - --reverse-proxy=true
             - --skip-provider-button=true
+            - --allowed-group=administratoren
           envFrom:
             - secretRef: {name: sabnzbd-oauth}
           ports: [{containerPort: 4180}]
