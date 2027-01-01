@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: paperless}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: paperless}}
+  template:
+    metadata: {labels: {app: paperless}}
+    spec:
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: paperless
+          image: ghcr.io/paperless-ngx/paperless-ngx:3.6
+          imagePullPolicy: Always
+          ports: [{containerPort: 8000}]
+          env:
+            - {name: USERMAP_UID, value: "1000"}
+            - {name: USERMAP_GID, value: "1000"}
+            - {name: PAPERLESS_TIME_ZONE, value: "Europe/Berlin"}
+            - {name: PAPERLESS_URL, value: "https://paperless.chrayed.de"}
+            - {name: PAPERLESS_ALLAUTH_TRUSTED_PROXY_COUNT, value: "1"}
+            - {name: PAPERLESS_REDIS, value: "redis://127.0.0.1:6379"}
+            - {name: PAPERLESS_OCR_LANGUAGE, value: "deu+eng"}
+            - {name: PAPERLESS_CONSUMER_RECURSIVE, value: "true"}
+            - {name: PAPERLESS_APPS, value: "allauth.socialaccount.providers.openid_connect"}
+            - {name: PAPERLESS_DISABLE_REGULAR_LOGIN, value: "true"}
+            - {name: PAPERLESS_REDIRECT_LOGIN_TO_SSO, value: "true"}
+            - {name: PAPERLESS_SOCIAL_AUTO_SIGNUP, value: "true"}
+            - {name: PAPERLESS_SOCIAL_ACCOUNT_SYNC_SUPERUSER_GROUP, value: "administratoren"}
+            # Keeps the open first-run signup closed, and works at /admin/ if Pocket ID is down
+            - {name: PAPERLESS_ADMIN_USER, value: "local-admin"}
+            - name: PAPERLESS_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: paperless-secrets, key: ADMIN_PASSWORD}
+            - name: PAPERLESS_SECRET_KEY
+              valueFrom:
+                secretKeyRef: {name: paperless-secrets, key: SECRET_KEY}
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef: {name: paperless-secrets, key: OIDC_CLIENT_ID}
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: paperless-secrets, key: OIDC_CLIENT_SECRET}
+            - name: PAPERLESS_SOCIALACCOUNT_PROVIDERS
+              value: |
+                {
+                  "openid_connect": {
+                    "SCOPE": ["openid", "profile", "email", "groups"],
+                    "OAUTH_PKCE_ENABLED": true,
+                    "APPS": [{
+                      "provider_id": "pocket-id",
+                      "name": "Pocket ID",
+                      "client_id": "$(OIDC_CLIENT_ID)",
+                      "secret": "$(OIDC_CLIENT_SECRET)",
+                      "settings": {"server_url": "https://chrayed.de"}
+                    }]
+                  }
+                }
+          startupProbe:
+            tcpSocket: {port: 8000}
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            tcpSocket: {port: 8000}
+            periodSeconds: 30
+          volumeMounts:
+            - {name: appdata, mountPath: /usr/src/paperless/data, subPath: data}
+            - {name: appdata, mountPath: /usr/src/paperless/media, subPath: media}
+            - {name: appdata, mountPath: /usr/src/paperless/consume, subPath: consume}
+            - {name: appdata, mountPath: /usr/src/paperless/export, subPath: export}
+        - name: valkey
+          image: docker.io/valkey/valkey:9-alpine
+          args: ["valkey-server", "--bind", "127.0.0.1", "--save", ""]
+          volumeMounts:
+            - {name: valkey, mountPath: /data}
+      volumes:
+        - name: appdata
+          hostPath: {path: /var/srv/appdata/paperless, type: DirectoryOrCreate}
+        - name: valkey
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: paperless}
+spec:
+  selector: {app: paperless}
+  ports: [{port: 8000, targetPort: 8000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: paperless
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: cloudflare
+spec:
+  rules:
+    - host: paperless.chrayed.de
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: paperless, port: {number: 8000}}

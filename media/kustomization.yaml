@@ -18,3 +18,5 @@ resources:
   - uchiyomi/uchiyomi-oidc.yaml
   - pingvin/pingvin.yaml
   - pingvin/pingvin-oidc.yaml
+  - paperless/paperless.yaml
+  - paperless/paperless-secrets.yaml
