@@ -2,8 +2,6 @@ apiVersion: v1
 kind: ConfigMap
 metadata: {name: pingvin-config}
 data:
-  # With this file in use, settings can't be changed in the web UI.
-  # After a change: kubectl -n media rollout restart deploy/pingvin
   config.yaml: |
     general:
       appName: Upload
@@ -13,11 +11,11 @@ data:
       allowRegistration: "false"
       allowUnauthenticatedShares: "false"
     share:
-      maxSize: "50000000000" # bytes, 50 GB per share
+      maxSize: "50000000000"
       defaultExpiration: 7 days
       zipCompressionLevel: "0"
     oauth:
-      allowRegistration: "true" # creates the account on first Pocket ID login
+      allowRegistration: "true"
       disablePassword: "true"
       oidc-enabled: "true"
       oidc-discoveryUri: https://chrayed.de
@@ -38,7 +36,6 @@ spec:
     metadata: {labels: {app: pingvin}}
     spec:
       initContainers:
-        # Pingvin only reads the OIDC login from its config file, so fill it in here
         - name: render-config
           image: busybox:latest
           command:
@@ -81,7 +78,6 @@ spec:
           emptyDir: {medium: Memory}
         - name: appdata
           hostPath: {path: /var/srv/appdata/pingvin, type: DirectoryOrCreate}
-        # Must exist already, so uploads never land on the system disk
         - name: uploads
           hostPath: {path: /var/mnt/media/uploads, type: Directory}
 ---

@@ -48,7 +48,6 @@ spec:
       volumes:
         - name: appdata
           hostPath: {path: /var/srv/appdata/uchiyomi, type: DirectoryOrCreate}
-        # Keep these two side by side, never one inside the other
         - name: library
           hostPath: {path: /var/mnt/media/data/manga, type: Directory}
         - name: downloads
