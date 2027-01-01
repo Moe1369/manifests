@@ -16,3 +16,5 @@ resources:
   - profilarr/profilarr-oauth.yaml
   - uchiyomi/uchiyomi.yaml
   - uchiyomi/uchiyomi-oidc.yaml
+  - pingvin/pingvin.yaml
+  - pingvin/pingvin-oidc.yaml

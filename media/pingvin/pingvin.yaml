@@ -1,0 +1,110 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pingvin-config}
+data:
+  # With this file in use, settings can't be changed in the web UI.
+  # After a change: kubectl -n media rollout restart deploy/pingvin
+  config.yaml: |
+    general:
+      appName: Upload
+      appUrl: https://upload.chrayed.de
+    security:
+      secureCookies: "true"
+      allowRegistration: "false"
+      allowUnauthenticatedShares: "false"
+    share:
+      maxSize: "50000000000" # bytes, 50 GB per share
+      defaultExpiration: 7 days
+      zipCompressionLevel: "0"
+    oauth:
+      allowRegistration: "true" # creates the account on first Pocket ID login
+      disablePassword: "true"
+      oidc-enabled: "true"
+      oidc-discoveryUri: https://chrayed.de
+      oidc-scope: openid email profile groups
+      oidc-rolePath: groups
+      oidc-roleAdminAccess: administratoren
+      oidc-clientId: "@CLIENT_ID@"
+      oidc-clientSecret: "@CLIENT_SECRET@"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pingvin}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: pingvin}}
+  template:
+    metadata: {labels: {app: pingvin}}
+    spec:
+      initContainers:
+        # Pingvin only reads the OIDC login from its config file, so fill it in here
+        - name: render-config
+          image: busybox:latest
+          command:
+            - sh
+            - -c
+            - sed -e "s|@CLIENT_ID@|$OIDC_CLIENT_ID|" -e "s|@CLIENT_SECRET@|$OIDC_CLIENT_SECRET|" /template/config.yaml > /config/config.yaml
+          envFrom:
+            - secretRef: {name: pingvin-oidc}
+          volumeMounts:
+            - {name: template, mountPath: /template}
+            - {name: config, mountPath: /config}
+      containers:
+        - name: pingvin
+          image: ghcr.io/smp46/pingvin-share-x:v2
+          imagePullPolicy: Always
+          ports: [{containerPort: 3000}]
+          env:
+            - {name: PUID, value: "1000"}
+            - {name: PGID, value: "1000"}
+            - {name: TZ, value: "Europe/Berlin"}
+            - {name: TRUST_PROXY, value: "true"}
+            - {name: CONFIG_FILE, value: "/config/config.yaml"}
+          startupProbe:
+            httpGet: {path: /api/health, port: 3000}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /api/health, port: 3000}
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: appdata, mountPath: /opt/app/backend/data, subPath: data}
+            - {name: appdata, mountPath: /opt/app/frontend/public/img, subPath: images}
+            - {name: uploads, mountPath: /opt/app/backend/data/uploads}
+      volumes:
+        - name: template
+          configMap: {name: pingvin-config}
+        - name: config
+          emptyDir: {medium: Memory}
+        - name: appdata
+          hostPath: {path: /var/srv/appdata/pingvin, type: DirectoryOrCreate}
+        # Must exist already, so uploads never land on the system disk
+        - name: uploads
+          hostPath: {path: /var/mnt/media/uploads, type: Directory}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pingvin}
+spec:
+  selector: {app: pingvin}
+  ports: [{port: 3000, targetPort: 3000}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: pingvin
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls.certresolver: cloudflare
+spec:
+  rules:
+    - host: upload.chrayed.de
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: pingvin, port: {number: 3000}}
