@@ -21,6 +21,7 @@ patches:
           clientID: $argocd-oidc:clientID
           clientSecret: $argocd-oidc:clientSecret
           requestedScopes: [openid, profile, email, groups]
+          enablePKCEAuthentication: true
   - patch: |-
       apiVersion: v1
       kind: ConfigMap
